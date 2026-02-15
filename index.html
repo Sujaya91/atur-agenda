@@ -30,10 +30,10 @@
         .paper {
             background: white;
             width: 100%;
-            max-width: 210mm;
-            min-height: 297mm;
+            max-width: 210mm; /* Lebar maksimal A4 */
+            min-height: 297mm; /* Tinggi minimal A4 */
             margin: 0 auto;
-            padding: 20mm;
+            padding: 20mm; /* Margin standar A4 */
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
             position: relative;
         }
@@ -84,13 +84,12 @@
             align-items: center;
         }
         
-        /* Mobile responsive adjustments for paper */
+        /* Mobile responsive adjustments for paper only in VIEW MODE, not PRINT MODE */
         @media (max-width: 640px) {
             .paper {
                 padding: 10mm;
                 width: 100%;
-                transform: scale(1);
-                transform-origin: top left;
+                /* Transformasi dihapus untuk kestabilan html2canvas */
             }
             .print-table th, .print-table td {
                 font-size: 10pt;
@@ -186,8 +185,7 @@
 
                     <!-- Judul Dokumen -->
                     <div class="text-center mb-6">
-                        <h2 class="text-xl font-bold underline">SUSUNAN ACARA</h2>
-                        <p id="print-place-date" class="text-sm mt-1">Tempat, Tanggal</p>
+                        <h2 id="print-tablename" class="text-xl font-bold underline">SUSUNAN KEGIATAN</h2>
                     </div>
 
                     <!-- Tabel Utama -->
@@ -237,6 +235,11 @@
                             <label class="text-xs font-bold text-gray-500 uppercase">Tempat Acara (Untuk Header)</label>
                             <input type="text" id="set-place" class="w-full border rounded p-2 mt-1" oninput="saveSettings()">
                         </div>
+                        <!-- Pengaturan Judul Tabel -->
+                        <div>
+                            <label class="text-xs font-bold text-gray-500 uppercase">Judul Tabel / Agenda</label>
+                            <input type="text" id="set-tablename" class="w-full border rounded p-2 mt-1" oninput="saveSettings()" placeholder="Cth: Susunan Kegiatan">
+                        </div>
                     </div>
                 </div>
 
@@ -251,7 +254,6 @@
                         <div>
                             <label class="text-xs font-bold text-gray-500 uppercase mb-2 block">Tanda Tangan Digital</label>
                             <div class="bg-gray-50 p-2 rounded border">
-                                <!-- Mengubah ukuran canvas menjadi lebih lebar dan tinggi -->
                                 <canvas id="signature-pad" width="600" height="300" class="w-full mx-auto block" style="height: 250px;"></canvas>
                             </div>
                             <div class="flex gap-2 mt-2">
@@ -292,7 +294,8 @@
                 address: "Jl. Merdeka No. 45, Jakarta Pusat, Indonesia",
                 place: "Jakarta",
                 secretary: "Budi Santoso",
-                signature: null // Base64 image
+                signature: null, 
+                tableName: "Susunan Kegiatan"
             }
         };
 
@@ -306,7 +309,9 @@
         function loadData() {
             const saved = localStorage.getItem('agendaApp_v1');
             if (saved) {
-                appData = JSON.parse(saved);
+                const parsed = JSON.parse(saved);
+                if (!parsed.settings.tableName) parsed.settings.tableName = "Susunan Kegiatan";
+                appData = parsed;
             }
             
             // Fill Settings Inputs
@@ -314,6 +319,7 @@
             document.getElementById('set-address').value = appData.settings.address;
             document.getElementById('set-place').value = appData.settings.place;
             document.getElementById('set-secretary').value = appData.settings.secretary;
+            document.getElementById('set-tablename').value = appData.settings.tableName;
         }
 
         function saveData() {
@@ -321,7 +327,7 @@
             renderAll();
         }
 
-        // UPGRADE: Reset dengan SweetAlert2
+        // Reset dengan SweetAlert2
         function resetApp() {
             Swal.fire({
                 title: 'Reset Aplikasi?',
@@ -348,7 +354,6 @@
             renderPreview();
         }
 
-        // 1. Render Input Form based on columns
         function renderInputForm() {
             const container = document.getElementById('dynamic-inputs');
             container.innerHTML = '';
@@ -357,7 +362,6 @@
                 const div = document.createElement('div');
                 let inputHtml = '';
 
-                // Cek khusus jika nama kolom adalah 'Tanggal' (huruf besar/kecil tidak masalah)
                 if (col.toLowerCase() === 'tanggal') {
                     inputHtml = `
                         <div class="relative">
@@ -368,7 +372,6 @@
                         </div>
                     `;
                 } else {
-                    // Input teks biasa untuk kolom lain
                     inputHtml = `
                         <input type="text" name="${col}" required class="w-full border border-gray-300 rounded p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none transition" placeholder="Isi ${col}...">
                     `;
@@ -382,7 +385,6 @@
             });
         }
 
-        // 2. Render Column List in Settings
         function renderColumnList() {
             const list = document.getElementById('column-list');
             list.innerHTML = '';
@@ -400,18 +402,15 @@
             });
         }
 
-        // 3. Render Table in Input Tab (Summary)
         function renderInputTable() {
             const thead = document.getElementById('input-table-head');
             const tbody = document.getElementById('input-table-body');
             
-            // Header
             let headHtml = '<tr><th class="px-4 py-2">No</th>';
             appData.columns.forEach(col => headHtml += `<th class="px-4 py-2">${col}</th>`);
             headHtml += '<th class="px-4 py-2">Aksi</th></tr>';
             thead.innerHTML = headHtml;
 
-            // Body
             tbody.innerHTML = '';
             appData.items.forEach((item, idx) => {
                 let rowHtml = `<tr class="bg-white border-b hover:bg-gray-50"><td class="px-4 py-2 font-medium text-gray-900">${idx + 1}</td>`;
@@ -431,20 +430,16 @@
             document.getElementById('count-items').innerText = appData.items.length;
         }
 
-        // 4. Render Preview Paper
         function renderPreview() {
-            // Header Info
             document.getElementById('print-community').innerText = appData.settings.community;
             document.getElementById('print-address').innerText = appData.settings.address;
+            document.getElementById('print-tablename').innerText = appData.settings.tableName.toUpperCase();
             
             const date = new Date();
             const dateStr = date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-            document.getElementById('print-place-date').innerText = `${appData.settings.place}, ${dateStr}`;
             document.getElementById('print-sign-place').innerText = `${appData.settings.place}, ${dateStr}`;
-            
             document.getElementById('print-secretary').innerText = appData.settings.secretary;
 
-            // Signature
             const sigImg = document.getElementById('print-signature-img');
             const sigPlace = document.getElementById('print-signature-placeholder');
             
@@ -457,7 +452,6 @@
                 sigPlace.classList.remove('hidden');
             }
 
-            // Table
             const thead = document.getElementById('print-thead');
             const tbody = document.getElementById('print-tbody');
 
@@ -478,8 +472,6 @@
         }
 
         // --- LOGIC FUNCTIONS ---
-
-        // Tab Switching
         function switchTab(tabName) {
             ['input', 'preview', 'settings'].forEach(t => {
                 document.getElementById(`view-${t}`).classList.add('hidden');
@@ -489,26 +481,17 @@
             document.getElementById(`tab-${tabName}`).classList.add('active');
 
             if(tabName === 'preview') renderPreview();
-            if(tabName === 'settings') {
-                // Resize canvas to fix potential rendering issues when hidden
-                resizeCanvas();
-            }
+            if(tabName === 'settings') resizeCanvas();
         }
 
-        // Form Submission
         document.getElementById('agendaForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const formData = new FormData(e.target);
             const newItem = {};
-            
-            appData.columns.forEach(col => {
-                newItem[col] = formData.get(col);
-            });
-
+            appData.columns.forEach(col => newItem[col] = formData.get(col));
             appData.items.push(newItem);
             saveData();
             
-            // Simple toast feedback
             const btn = e.target.querySelector('button[type="submit"]');
             const originalText = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-check"></i> Masuk!';
@@ -523,33 +506,24 @@
             e.target.reset();
         });
 
-        // UPGRADE: Hapus Item dengan SweetAlert2 (Toast Style)
         function deleteItem(index) {
             Swal.fire({
                 title: 'Hapus agenda ini?',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#d33',
-                cancelButtonColor: '#3085d6',
                 confirmButtonText: 'Hapus'
             }).then((result) => {
                 if (result.isConfirmed) {
                     appData.items.splice(index, 1);
                     saveData();
-                    Swal.fire({
-                        title: 'Terhapus!',
-                        icon: 'success',
-                        timer: 1000,
-                        showConfirmButton: false
-                    });
+                    Swal.fire({ title: 'Terhapus!', icon: 'success', timer: 1000, showConfirmButton: false });
                 }
             });
         }
 
-        // UPGRADE: Hapus Semua dengan SweetAlert2
         function clearAgenda() {
             if(appData.items.length === 0) return;
-            
             Swal.fire({
                 title: 'Kosongkan Agenda?',
                 text: "Semua data agenda akan dihapus.",
@@ -566,7 +540,6 @@
             });
         }
 
-        // Settings: Columns
         function addColumn() {
             const input = document.getElementById('new-col-name');
             const name = input.value.trim();
@@ -574,13 +547,7 @@
                 appData.columns.push(name);
                 input.value = '';
                 saveData();
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Kolom Ditambahkan',
-                    text: `Kolom "${name}" siap digunakan`,
-                    timer: 1500,
-                    showConfirmButton: false
-                });
+                Swal.fire({ icon: 'success', title: 'Kolom Ditambahkan', timer: 1500, showConfirmButton: false });
             } else if (appData.columns.includes(name)) {
                 Swal.fire('Gagal', 'Nama kolom sudah ada!', 'error');
             } else {
@@ -588,28 +555,21 @@
             }
         }
 
-        // UPGRADE: Hapus Kolom dengan SweetAlert2
         function removeColumn(index) {
             if (appData.columns.length > 1) {
                 const colName = appData.columns[index];
                 Swal.fire({
                     title: `Hapus kolom "${colName}"?`,
-                    text: "Data yang sudah diisi di kolom ini akan hilang selamanya.",
+                    text: "Data yang sudah diisi di kolom ini akan hilang.",
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonColor: '#d33',
-                    cancelButtonColor: '#3085d6',
-                    confirmButtonText: 'Ya, Hapus!',
-                    cancelButtonText: 'Batal'
+                    confirmButtonText: 'Ya, Hapus!'
                 }).then((result) => {
                     if (result.isConfirmed) {
                         appData.columns.splice(index, 1);
                         saveData();
-                        Swal.fire(
-                            'Terhapus!',
-                            `Kolom ${colName} telah dihapus.`,
-                            'success'
-                        );
+                        Swal.fire('Terhapus!', `Kolom ${colName} telah dihapus.`, 'success');
                     }
                 })
             } else {
@@ -617,13 +577,12 @@
             }
         }
 
-        // Settings: General
         function saveSettings() {
             appData.settings.community = document.getElementById('set-community').value;
             appData.settings.address = document.getElementById('set-address').value;
             appData.settings.place = document.getElementById('set-place').value;
             appData.settings.secretary = document.getElementById('set-secretary').value;
-            // Note: Signature saved separately via button
+            appData.settings.tableName = document.getElementById('set-tablename').value;
             saveData();
         }
 
@@ -632,45 +591,33 @@
 
         function initSignaturePad() {
             const canvas = document.getElementById('signature-pad');
-            
-            // Fungsi untuk mengatur resolusi canvas agar tajam di layar HP/Retina
             function resizeCanvas() {
                 const ratio =  Math.max(window.devicePixelRatio || 1, 1);
-                
-                // Set dimensi canvas sesuai ukuran elemen
                 canvas.width = canvas.offsetWidth * ratio;
                 canvas.height = canvas.offsetHeight * ratio;
                 canvas.getContext("2d").scale(ratio, ratio);
             }
-
-            // Panggil resize
             window.addEventListener("resize", resizeCanvas);
             resizeCanvas();
 
-            // Inisialisasi Library SignaturePad
             signaturePad = new SignaturePad(canvas, {
-                backgroundColor: 'rgb(255, 255, 255)', // Latar belakang putih
-                penColor: 'rgb(0, 0, 0)' // Tinta hitam
+                backgroundColor: 'rgb(255, 255, 255)',
+                penColor: 'rgb(0, 0, 0)'
             });
 
-            // Load tanda tangan yang tersimpan (jika ada)
             if (appData.settings.signature) {
-                // fromDataURL memuat gambar base64 ke dalam canvas
                 signaturePad.fromDataURL(appData.settings.signature, { ratio: 1 });
             }
         }
 
-        // Fungsi ini dipanggil saat tab Settings dibuka untuk memastikan ukuran canvas benar
         function resizeCanvas() {
             if (signaturePad) {
-                // Trigger resize event manual atau re-init jika diperlukan
                 const canvas = document.getElementById('signature-pad');
                 const ratio =  Math.max(window.devicePixelRatio || 1, 1);
                 canvas.width = canvas.offsetWidth * ratio;
                 canvas.height = canvas.offsetHeight * ratio;
                 canvas.getContext("2d").scale(ratio, ratio);
                 
-                // Re-load data agar tidak hilang saat resize
                 if (appData.settings.signature) {
                      signaturePad.fromDataURL(appData.settings.signature);
                 } else {
@@ -680,7 +627,6 @@
         }
 
         function clearSignature() {
-            // Gunakan fungsi bawaan library
             signaturePad.clear();
             appData.settings.signature = null;
             saveData();
@@ -688,34 +634,19 @@
         }
 
         function saveSignature() {
-            // Validasi jika kosong
             if (signaturePad.isEmpty()) {
                 Swal.fire('Masih Kosong', 'Silakan buat tanda tangan terlebih dahulu.', 'warning');
                 return;
             }
-
-            // Simpan sebagai gambar PNG
             appData.settings.signature = signaturePad.toDataURL('image/png');
             saveData();
-            
-            // Notifikasi sukses
-            Swal.fire({
-                icon: 'success',
-                title: 'Tanda Tangan Disimpan',
-                toast: true,
-                position: 'top-end',
-                showConfirmButton: false,
-                timer: 3000
-            });
-            
+            Swal.fire({ icon: 'success', title: 'Tanda Tangan Disimpan', toast: true, position: 'top-end', showConfirmButton: false, timer: 3000 });
             const msg = document.getElementById('sign-saved-msg');
             msg.classList.remove('hidden');
             setTimeout(() => msg.classList.add('hidden'), 2000);
         }
         
-        // (Fungsi manual draw/startDrawing/stopDrawing dihapus karena sudah ditangani library)
-
-        // --- EXPORT LOGIC ---
+        // --- EXPORT LOGIC FIXED FOR MOBILE PRECISION ---
         async function download(type) {
             const element = document.getElementById('paper-area');
             const loading = document.getElementById('loading');
@@ -723,27 +654,40 @@
             const fileName = `Agenda_${communityName}`;
 
             loading.style.display = 'flex';
-
-            // Wait a bit for images to be ready
             await new Promise(r => setTimeout(r, 500));
 
             try {
+                // Konfigurasi khusus: windowWidth besar untuk memanipulasi render seolah-olah di Desktop
+                const options = {
+                    scale: 2, // Kualitas tinggi
+                    useCORS: true,
+                    windowWidth: 1200, // Force render seolah-olah layar 1200px (Desktop)
+                    onclone: (clonedDoc) => {
+                        // Paksa elemen clone menjadi ukuran A4 sesungguhnya (210mm)
+                        // Ini mencegah hasil gambar "gepeng" atau kecil saat di HP
+                        const clonedElement = clonedDoc.getElementById('paper-area');
+                        clonedElement.style.width = '210mm';
+                        clonedElement.style.minWidth = '210mm';
+                        clonedElement.style.maxWidth = 'none';
+                        clonedElement.style.padding = '20mm'; // Pastikan padding A4
+                        clonedElement.style.margin = '0';
+                        
+                        // Perbaiki font jika terpengaruh media query
+                        const cells = clonedElement.querySelectorAll('td, th');
+                        cells.forEach(cell => cell.style.fontSize = '12pt');
+                    }
+                };
+
                 if (type === 'png') {
-                    const canvas = await html2canvas(element, { scale: 2, useCORS: true });
+                    const canvas = await html2canvas(element, options);
                     const link = document.createElement('a');
                     link.download = `${fileName}.png`;
                     link.href = canvas.toDataURL('image/png');
                     link.click();
                 } else if (type === 'pdf') {
-                    // Gunakan html2canvas untuk menangkap tampilan HTML persis seperti yang terlihat
-                    const canvas = await html2canvas(element, { 
-                        scale: 2, // Tingkatkan kualitas
-                        useCORS: true 
-                    });
-                    
+                    const canvas = await html2canvas(element, options);
                     const imgData = canvas.toDataURL('image/png');
                     
-                    // Setup A4 PDF
                     const pdf = new jspdf.jsPDF({
                         orientation: 'portrait',
                         unit: 'mm',
@@ -758,7 +702,6 @@
                     pdf.save(`${fileName}.pdf`);
                 }
                 
-                // Success message
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil Diunduh!',
@@ -774,7 +717,6 @@
                 loading.style.display = 'none';
             }
         }
-
     </script>
 </body>
 </html>
