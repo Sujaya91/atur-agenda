@@ -299,6 +299,8 @@
             }
         };
 
+        let editIndex = -1; // Menandai indeks baris yang sedang diedit
+
         // --- INITIALIZATION ---
         document.addEventListener('DOMContentLoaded', () => {
             loadData();
@@ -347,6 +349,17 @@
         }
 
         // --- RENDER FUNCTIONS ---
+        // Fungsi bantuan untuk memformat tanggal dari YYYY-MM-DD ke DD-MM-YYYY
+        function formatTanggal(value) {
+            if (!value) return '';
+            const parts = value.split('-');
+            // Pastikan formatnya YYYY-MM-DD sebelum dibalik
+            if (parts.length === 3 && parts[0].length === 4) {
+                return `${parts[2]}-${parts[1]}-${parts[0]}`; 
+            }
+            return value;
+        }
+
         function renderAll() {
             renderInputForm();
             renderColumnList();
@@ -416,12 +429,22 @@
                 let rowHtml = `<tr class="bg-white border-b hover:bg-gray-50"><td class="px-4 py-2 font-medium text-gray-900">${idx + 1}</td>`;
                 
                 appData.columns.forEach(col => {
-                    rowHtml += `<td class="px-4 py-2">${item[col] || '-'}</td>`;
+                    let displayValue = item[col] || '-';
+                    // Format khusus untuk kolom tanggal
+                    if (col.toLowerCase() === 'tanggal' && item[col]) {
+                        displayValue = formatTanggal(item[col]);
+                    }
+                    rowHtml += `<td class="px-4 py-2">${displayValue}</td>`;
                 });
 
                 rowHtml += `
-                    <td class="px-4 py-2">
-                        <button onclick="deleteItem(${idx})" class="text-red-600 hover:text-red-900"><i class="fas fa-times-circle"></i></button>
+                    <td class="px-4 py-2 whitespace-nowrap">
+                        <div class="flex items-center gap-3">
+                            <button onclick="moveItemUp(${idx})" class="text-gray-400 hover:text-blue-600 ${idx === 0 ? 'invisible' : ''}" title="Geser ke Atas"><i class="fas fa-arrow-up"></i></button>
+                            <button onclick="moveItemDown(${idx})" class="text-gray-400 hover:text-blue-600 ${idx === appData.items.length - 1 ? 'invisible' : ''}" title="Geser ke Bawah"><i class="fas fa-arrow-down"></i></button>
+                            <button onclick="editItem(${idx})" class="text-yellow-500 hover:text-yellow-600" title="Edit Baris"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteItem(${idx})" class="text-red-500 hover:text-red-700" title="Hapus"><i class="fas fa-trash-alt"></i></button>
+                        </div>
                     </td></tr>
                 `;
                 tbody.innerHTML += rowHtml;
@@ -464,7 +487,12 @@
             appData.items.forEach((item, idx) => {
                 let trHtml = `<tr><td style="text-align:center;">${idx + 1}</td>`;
                 appData.columns.forEach(col => {
-                    trHtml += `<td>${item[col] || ''}</td>`;
+                    let displayValue = item[col] || '';
+                    // Format khusus untuk kolom tanggal saat dicetak
+                    if (col.toLowerCase() === 'tanggal' && item[col]) {
+                        displayValue = formatTanggal(item[col]);
+                    }
+                    trHtml += `<td>${displayValue}</td>`;
                 });
                 trHtml += '</tr>';
                 tbody.innerHTML += trHtml;
@@ -489,24 +517,104 @@
             const formData = new FormData(e.target);
             const newItem = {};
             appData.columns.forEach(col => newItem[col] = formData.get(col));
-            appData.items.push(newItem);
-            saveData();
             
             const btn = e.target.querySelector('button[type="submit"]');
-            const originalText = btn.innerHTML;
-            btn.innerHTML = '<i class="fas fa-check"></i> Masuk!';
-            btn.classList.add('bg-green-600');
-            btn.classList.remove('bg-blue-600');
-            setTimeout(() => {
-                btn.innerHTML = originalText;
-                btn.classList.add('bg-blue-600');
-                btn.classList.remove('bg-green-600');
-            }, 1000);
 
+            if (editIndex >= 0) {
+                // Mode Update/Edit
+                appData.items[editIndex] = newItem;
+                editIndex = -1; // Kembalikan state
+
+                const cancelBtn = document.getElementById('cancel-edit-btn');
+                if (cancelBtn) cancelBtn.remove();
+
+                btn.innerHTML = '<i class="fas fa-check"></i> Diperbarui!';
+                btn.className = "w-full bg-green-600 text-white py-2 rounded-lg font-medium transition shadow-md";
+            } else {
+                // Mode Tambah Baru
+                appData.items.push(newItem);
+                
+                btn.innerHTML = '<i class="fas fa-check"></i> Masuk!';
+                btn.className = "w-full bg-green-600 text-white py-2 rounded-lg font-medium transition shadow-md";
+            }
+            
+            saveData();
             e.target.reset();
+
+            // Kembalikan tombol ke tampilan semula setelah 1 detik
+            setTimeout(() => {
+                btn.innerHTML = '<i class="fas fa-plus-circle mr-2"></i> Tambah ke Tabel';
+                btn.className = "w-full bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700 transition shadow-md active:transform active:scale-95";
+            }, 1000);
         });
 
+        function editItem(index) {
+            editIndex = index;
+            const item = appData.items[index];
+            const form = document.getElementById('agendaForm');
+            
+            // Masukkan data baris ke dalam form input
+            appData.columns.forEach(col => {
+                const input = form.elements[col];
+                if (input) input.value = item[col] || '';
+            });
+
+            // Ubah tombol submit menjadi tombol update (kuning)
+            const btn = form.querySelector('button[type="submit"]');
+            btn.innerHTML = '<i class="fas fa-save mr-2"></i> Simpan Perubahan';
+            btn.className = "w-full bg-yellow-500 text-white py-2 rounded-lg font-medium hover:bg-yellow-600 transition shadow-md active:transform active:scale-95";
+
+            // Tambahkan tombol Batal Edit jika belum ada
+            if (!document.getElementById('cancel-edit-btn')) {
+                const cancelBtn = document.createElement('button');
+                cancelBtn.id = 'cancel-edit-btn';
+                cancelBtn.type = 'button';
+                cancelBtn.className = "w-full mt-2 bg-gray-200 text-gray-700 py-2 rounded-lg font-medium hover:bg-gray-300 transition shadow-md active:transform active:scale-95";
+                cancelBtn.innerHTML = '<i class="fas fa-times mr-2"></i> Batal Edit';
+                cancelBtn.onclick = cancelEdit;
+                btn.parentNode.appendChild(cancelBtn);
+            }
+
+            // Scroll mulus ke atas arah form
+            document.getElementById('view-input').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function cancelEdit() {
+            editIndex = -1;
+            const form = document.getElementById('agendaForm');
+            form.reset();
+            
+            // Kembalikan tombol ke warna biru semula
+            const btn = form.querySelector('button[type="submit"]');
+            btn.innerHTML = '<i class="fas fa-plus-circle mr-2"></i> Tambah ke Tabel';
+            btn.className = "w-full bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700 transition shadow-md active:transform active:scale-95";
+            
+            const cancelBtn = document.getElementById('cancel-edit-btn');
+            if (cancelBtn) cancelBtn.remove();
+        }
+
+        function moveItemUp(index) {
+            if (editIndex !== -1) cancelEdit(); // Batalkan edit jika sedang memindahkan baris
+            if (index > 0) {
+                const temp = appData.items[index];
+                appData.items[index] = appData.items[index - 1];
+                appData.items[index - 1] = temp;
+                saveData();
+            }
+        }
+
+        function moveItemDown(index) {
+            if (editIndex !== -1) cancelEdit(); // Batalkan edit jika sedang memindahkan baris
+            if (index < appData.items.length - 1) {
+                const temp = appData.items[index];
+                appData.items[index] = appData.items[index + 1];
+                appData.items[index + 1] = temp;
+                saveData();
+            }
+        }
+
         function deleteItem(index) {
+            if (editIndex !== -1) cancelEdit(); // Batalkan edit mode agar tidak ada bug indeks error
             Swal.fire({
                 title: 'Hapus agenda ini?',
                 icon: 'warning',
@@ -524,6 +632,7 @@
 
         function clearAgenda() {
             if(appData.items.length === 0) return;
+            if (editIndex !== -1) cancelEdit(); 
             Swal.fire({
                 title: 'Kosongkan Agenda?',
                 text: "Semua data agenda akan dihapus.",
